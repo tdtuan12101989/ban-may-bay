@@ -51,19 +51,19 @@ section{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction
   <button id="quick" class="car" hidden>VÀO CHƠI<small>Chạm để bắt đầu</small></button>
   <button id="other" class="linkbtn" hidden>Chọn máy bay khác / nhập mã khác</button>
   <p id="status" class="status"></p>
-  <p class="note">Xoay ngang điện thoại. Đặt ngón tay lên ô lớn rồi kéo để máy bay bay theo. Máy bay tự bắn. Bấm nút BOM màu cam khi có nhiều đạn địch.</p>
+  <p class="note">Xoay ngang điện thoại, nghiêng sang trái hoặc phải để máy bay bay qua lại (hoặc kéo ngón tay qua lại). Máy bay tự bắn. Bấm nút BOM màu cam khi có nhiều đạn địch.</p>
 </section>
 
 <section id="pad" hidden>
   <div id="top">
     <div id="me"></div><div id="meName"></div>
     <div id="stat"></div>
-    <button class="btn" id="tilt">Nghiêng: TẮT</button>
+    <button class="btn on" id="tilt">Nghiêng: BẬT</button>
     <button class="btn" id="change">Đổi</button>
     <button class="btn go" id="play">▶ Chơi</button>
   </div>
   <div id="area">
-    <div id="hintTxt">Kéo ngón tay ở đây để bay ✈️</div>
+    <div id="hintTxt">⬅ Nghiêng điện thoại trái / phải để bay ➡</div>
     <div id="dot"></div>
     <div id="msg"></div>
     <button id="bomb">BOM<small id="bn">×3</small></button>
@@ -75,7 +75,7 @@ section{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction
 const $ = id => document.getElementById(id);
 const COLS = {1: '#e53935', 2: '#1e88e5'};
 let slot = 0, want = 1, name = '', code = '', peer = null, conn = null, wake = null;
-let tiltOn = false, gx = 0, gy = 0, got = false, base = null, accX = 0, accY = 0, last = null;
+let tiltOn = true, gx = 0, gy = 0, got = false, accX = 0, last = null;
 try { $('name').value = localStorage.getItem('mbName') || ''; } catch (e) {}
 const status = t => { $('status').textContent = t; };
 
@@ -168,7 +168,7 @@ area.addEventListener('pointerdown', e => {
 area.addEventListener('pointermove', e => {
   if (e.pointerId !== pid || !last) return;
   const w = Math.max(innerWidth, 1);
-  accX += (e.clientX - last[0]) / w; accY += (e.clientY - last[1]) / w;
+  accX += (e.clientX - last[0]) / w;
   last = [e.clientX, e.clientY]; moveDot(e);
 });
 function endDrag(e){ if (e.pointerId !== pid) return; pid = null; last = null; area.classList.remove('act'); dot.style.opacity = 0; }
@@ -176,26 +176,27 @@ area.addEventListener('pointerup', endDrag); area.addEventListener('pointercance
 function moveDot(e){ const r = area.getBoundingClientRect(); dot.style.left = (e.clientX - r.left) + 'px'; dot.style.top = (e.clientY - r.top) + 'px'; dot.style.opacity = .8; }
 
 // ---------------- Nghiêng điện thoại ----------------
-addEventListener('devicemotion', e => { const a = e.accelerationIncludingGravity; if (!a || a.x == null) return; got = true; gx = gx * .6 + a.x * .4; gy = gy * .6 + a.y * .4; });
+addEventListener('devicemotion', e => { const a = e.accelerationIncludingGravity; if (!a || a.x == null) return; if (!got){ got = true; paintTilt(); } gx = gx * .6 + a.x * .4; gy = gy * .6 + a.y * .4; });
 function screenGrav(){
   const o = (screen.orientation && screen.orientation.angle) || window.orientation || 0, r = o * Math.PI / 180;
   return {up: gx * Math.sin(r) + gy * Math.cos(r), right: gx * Math.cos(r) - gy * Math.sin(r)};
 }
-function paintTilt(){ $('tilt').textContent = 'Nghiêng: ' + (tiltOn ? 'BẬT' : 'TẮT'); $('tilt').classList.toggle('on', tiltOn); $('hintTxt').textContent = tiltOn ? 'Nghiêng điện thoại để bay ✈️' : 'Kéo ngón tay ở đây để bay ✈️'; }
+function paintTilt(){ $('tilt').textContent = 'Nghiêng: ' + (tiltOn ? 'BẬT' : 'TẮT'); $('tilt').classList.toggle('on', tiltOn); $('hintTxt').textContent = tiltOn && got ? '⬅ Nghiêng điện thoại trái / phải để bay ➡' : 'Kéo ngón tay qua lại để bay ⬅ ➡'; }
 $('tilt').onclick = () => {
   if (!tiltOn && !got){ show('Không đọc được cảm biến nghiêng'); return; }
-  tiltOn = !tiltOn; base = tiltOn ? screenGrav() : null; paintTilt();
+  tiltOn = !tiltOn; paintTilt();
   if (!tiltOn) send({type: 'drag'});
 };
 
 setInterval(() => {
   if (!slot) return;
-  if (accX || accY){ send({type: 'mv', dx: Math.round(accX * 10000) / 10000, dy: Math.round(accY * 10000) / 10000}); accX = accY = 0; }
-  if (tiltOn && base){
+  if (accX){ send({type: 'mv', dx: Math.round(accX * 10000) / 10000, dy: 0}); accX = 0; }
+  if (tiltOn && got){
+    // Chỉ dùng độ nghiêng trái/phải: nghiêng khoảng 30 độ là máy bay ra sát mép màn hình
     const g = screenGrav();
-    const tx = Math.max(-1, Math.min(1, -(g.right - base.right) / 3.5));
-    const ty = Math.max(-1, Math.min(1, (g.up - base.up) / 3.5));
-    send({type: 'tilt', x: Math.abs(tx) < .08 ? 0 : tx, y: Math.abs(ty) < .08 ? 0 : ty});
+    let tx = -g.right / 4.9;
+    tx = Math.abs(tx) < .06 ? 0 : tx;
+    send({type: 'tilt', x: Math.round(Math.max(-1, Math.min(1, tx)) * 1000) / 1000});
   }
 }, 33);
 }

@@ -2,7 +2,7 @@
 
 TV (hoặc laptop chiếu lên TV) làm màn hình, mỗi người dùng điện thoại làm tay cầm.
 
-- Kéo ngón tay trên điện thoại để máy bay bay theo (hoặc bật chế độ nghiêng điện thoại).
+- Nghiêng điện thoại trái/phải để máy bay bay qua lại ở cạnh dưới màn hình (hoặc kéo ngón tay qua lại).
 - Máy bay tự bắn. Nút BOM màu cam xoá đạn địch trên màn hình.
 - Nhặt vật phẩm: P (súng mạnh hơn), ♥ (thêm mạng), S (khiên), B (thêm bom).
 - Sau khoảng 2 phút rưỡi, trùm cuối xuất hiện. Hạ trùm là chiến thắng.
