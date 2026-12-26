@@ -101,7 +101,41 @@ async function goFull(){
 async function getWake(){ try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && slot) getWake(); });
 
+// ---------------- Âm thanh trên điện thoại ----------------
+let AC = null;
+function audioInit(){
+  try { if (!AC){ const A = window.AudioContext || window.webkitAudioContext; if (A) AC = new A(); } if (AC && AC.state === 'suspended') AC.resume(); } catch (e) {}
+  try { if (window.speechSynthesis){ speechSynthesis.getVoices(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {}
+}
+function tone(type, f1, f2, dur, vol, at){
+  if (!AC) return;
+  try {
+    const t = AC.currentTime + (at || 0), o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(f1, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + .05);
+  } catch (e) {}
+}
+function say(text){
+  try {
+    const ss = window.speechSynthesis; if (!ss) return;
+    ss.cancel();
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'vi-VN'; u.rate = 1; u.pitch = 1.3;
+    const v = ss.getVoices().find(v => /^vi/i.test(v.lang)); if (v) u.voice = v;
+    ss.speak(u);
+  } catch (e) {}
+}
+let lastHitSay = 0;
+function phoneSound(type){
+  if (type === 'hit'){ tone('sawtooth', 600, 150, .3, .25); const n = Date.now(); if (n - lastHitSay > 1200){ lastHitSay = n; say('Ui dà!'); } }
+  else if (type === 'item'){ [784, 988, 1319].forEach((f, k) => tone('triangle', f, 0, .12, .2, k * .07)); }
+  else if (type === 'clear'){ [523, 659, 784, 1047].forEach((f, k) => tone('square', f, 0, .18, .12, k * .12)); say('Qua màn rồi! Giỏi quá!'); }
+  else if (type === 'win'){ [523, 659, 784, 1047, 784, 1047].forEach((f, k) => tone('triangle', f, 0, k === 5 ? .7 : .16, .25, k * .15)); setTimeout(() => say('Chiến thắng rồi! Hoan hô!'), 900); }
+  else if (type === 'lose'){ [523, 440, 392, 330].forEach((f, k) => tone('triangle', f, 0, .3, .22, k * .26)); setTimeout(() => say('Thua rồi, chơi lại nhé!'), 900); }
+}
+
 function join(p){
+  audioInit();
   code = $('code').value.trim().toUpperCase();
   if (code.length !== 4){ status('Nhập mã phòng 4 ký tự đang hiện trên TV.'); return; }
   want = p; name = $('name').value.trim().slice(0, 14);
@@ -145,15 +179,18 @@ function onMsg(m){
   if (m.type === 'welcome'){ slot = m.p === 2 ? 2 : 1; showPad(); }
   else if (m.type === 'full') showPick('Phòng đã đủ 2 người chơi.');
   else if (m.type === 'stat'){
-    $('stat').textContent = '♥' + m.hearts + '  💣' + m.bombs + '  ★' + m.score;
+    $('stat').textContent = '♥' + m.hearts + '  💣' + m.bombs + '  ✈️' + (m.team == null ? '' : m.team) + '  ★' + m.score;
     $('bn').textContent = '×' + m.bombs; $('bomb').style.opacity = m.bombs > 0 ? 1 : .45;
   }
-  else if (m.type === 'hit'){ try { navigator.vibrate(220); } catch (e) {} show('Ối, trúng đạn! 💥'); }
-  else if (m.type === 'item'){ try { navigator.vibrate([40, 40, 40]); } catch (e) {} }
+  else if (m.type === 'hit'){ try { navigator.vibrate(220); } catch (e) {} show('Ui dà! Trúng đạn rồi 💥'); phoneSound('hit'); }
+  else if (m.type === 'item'){ try { navigator.vibrate([40, 40, 40]); } catch (e) {} phoneSound('item'); }
+  else if (m.type === 'clear'){ show(String(m.text || '')); phoneSound('clear'); }
+  else if (m.type === 'win'){ show(String(m.text || '')); try { navigator.vibrate([100, 60, 100, 60, 300]); } catch (e) {} phoneSound('win'); }
+  else if (m.type === 'lose'){ show(String(m.text || '')); try { navigator.vibrate(400); } catch (e) {} phoneSound('lose'); }
   else if (m.type === 'msg') show(String(m.text || ''));
 }
 $('change').onclick = () => { if (conn) try { conn.close(); } catch (e) {} conn = null; showPick(''); };
-$('play').onclick = () => send({type: 'btn'});
+$('play').onclick = () => { audioInit(); send({type: 'btn'}); };
 $('bomb').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); send({type: 'bomb'}); try { navigator.vibrate(120); } catch (x) {} });
 
 // ---------------- Kéo ngón tay ----------------

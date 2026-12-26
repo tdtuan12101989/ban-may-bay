@@ -31,6 +31,18 @@ h1{font-size:8vh;margin:0 0 1vh;line-height:1;letter-spacing:.02em;background:li
 .ql{line-height:1.2;font-size:3.2vh;font-weight:800;padding:.8vh 0;color:#fff;margin:0 -1vh;border-radius:0 0 .6vh .6vh}
 .q1 .ql{background:#ff4d4d}.q2 .ql{background:#3b9bff}
 .qr.taken svg{opacity:.15}
+.emo{font-size:16vh;line-height:1.1}
+#ov.win{background:radial-gradient(ellipse at center,rgba(255,190,40,.55),rgba(60,20,0,.95))}
+#ov.win h1{background:linear-gradient(180deg,#fff7c2,#ffb300);-webkit-background-clip:text;background-clip:text;font-size:12vh}
+#ov.lose{background:radial-gradient(ellipse at center,rgba(40,70,120,.85),rgba(4,10,24,.96))}
+#ov.lose h1{background:linear-gradient(180deg,#fff,#7fb6ff);-webkit-background-clip:text;background-clip:text;font-size:10vh}
+.team{display:flex;align-items:center;gap:2vw;margin:2vh 0 1vh;font-size:4vh;font-weight:800}
+.tchip{padding:.6vh 2.4vw;border-radius:99px}.t1{background:#ff4d4d}.t2{background:#3b9bff}.tplus{opacity:.8}
+.tscore{font-size:5vh;font-weight:800;color:#ffd84d;margin:1vh 0}
+.confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.confetti i{position:absolute;top:-5vh;width:1.4vh;height:2.4vh;border-radius:.3vh;animation:fall 3.2s linear infinite}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+@media (prefers-reduced-motion:reduce){.confetti{display:none}}
 .stages{display:flex;gap:1.4vw;margin:1.4vh 0;font-size:2.6vh;opacity:.9}
 .stages span{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);padding:.3vh 1.4vw;border-radius:99px}
 #big{position:fixed;left:0;right:0;top:34vh;text-align:center;font-size:15vh;font-weight:800;pointer-events:none;text-shadow:0 0 4vh rgba(0,160,255,.6),0 1vh 3vh rgba(0,0,0,.6)}
@@ -271,16 +283,19 @@ const shadow = img => { if (!SHADOW.has(img)) SHADOW.set(img, shadowOf(img)); re
 
 // ---------------- Trạng thái ----------------
 const PY = () => H * .86;
+const TEAM_LIVES = 5;               // số lần hồi sinh chung của cả đội
 const newPl = i => ({i, name: COL[i].name, on: false, last: 0, x: W * (i === 1 ? .35 : .65), y: H * .86, tx: 0, ty: 0, tilt: null,
   hearts: 3, bombs: 3, lvl: 1, score: 0, inv: 0, shield: 0, dead: 0, fireT: 0, statT: 0, bank: 0});
 const PL = {1: newPl(1), 2: newPl(2)};
 let state = 'lobby', stage = 0, phase = 'waves', gt = 0, tState = 0, spawnT = 3, shake = 0, flash = 0, boss = null;
-let bannerT = 0, warnT = 0, fade = 0, winner = 0;
+let bannerT = 0, warnT = 0, fade = 0, result = '', teamLives = TEAM_LIVES;
+const teamScore = () => PL[1].score + PL[2].score;
 let bullets = [], ebul = [], enemies = [], items = [], parts = [], floats = [], rings = [], decos = [], clouds = [];
 let scroll = 0;
 
 function resetGame(){
-  for (const i of [1, 2]){ const p = PL[i]; Object.assign(p, {x: W * (i === 1 ? .35 : .65), y: PY(), hearts: 3, bombs: 3, lvl: 1, score: 0, inv: 2, shield: 0, dead: 0, fireT: 0}); p.tx = p.x; p.ty = p.y; }
+  for (const i of [1, 2]){ const p = PL[i]; Object.assign(p, {x: W * (i === 1 ? .35 : .65), y: PY(), hearts: 3, bombs: 3, lvl: 1, score: 0, inv: 2, shield: 0, dead: 0, out: false, fireT: 0}); p.tx = p.x; p.ty = p.y; }
+  teamLives = TEAM_LIVES; result = '';
   bullets = []; ebul = []; enemies = []; items = []; parts = []; floats = []; rings = [];
 }
 function setupScenery(s){
@@ -311,7 +326,7 @@ function startStage(s){
 // ---------------- Địch ----------------
 function addEnemy(kind, o){
   const base = {small: {hp: 1, r: 26, score: 100}, swoop: {hp: 1, r: 26, score: 150}, heavy: {hp: 10 + stage * 2, r: 62, score: 800}}[kind] || {};
-  const e = Object.assign({kind, t: 0, fireT: rand(2, 4), hit: 0, ang: 0, st: stage}, base, o);
+  const e = Object.assign({kind, t: 0, fireT: rand(3.5, 6), hit: 0, ang: 0, st: stage}, base, o);
   e.maxhp = e.hp; enemies.push(e); return e;
 }
 function spawnWave(){
@@ -345,13 +360,13 @@ function updateEnemy(e, dt){
   e.t += dt; e.hit = Math.max(0, e.hit - dt);
   if (e.kind === 'small'){
     e.y += e.vy * dt; e.x = e.x0 + Math.sin(e.y / 90 + e.ph) * e.amp; e.ang = e.st === 3 ? e.t * 2 : 0;
-    e.fireT -= dt; if (e.fireT <= 0 && e.y > 40 && e.y < H * .55){ aimAt(e.x, e.y + 20, 175); e.fireT = rand(4.5, 7); }
+    e.fireT -= dt; if (e.fireT <= 0 && e.y > 40 && e.y < H * .55){ aimAt(e.x, e.y + 20, 145); e.fireT = rand(8, 12); }
   } else if (e.kind === 'swoop'){
     e.vy += 90 * dt; e.x += e.vx * dt; e.y += e.vy * dt; e.ang = Math.atan2(e.vy, e.vx) - Math.PI / 2;
-    e.fireT -= dt; if (e.fireT <= 0 && e.y < H * .5){ aimAt(e.x, e.y, 175); e.fireT = rand(5, 8); }
+    e.fireT -= dt; if (e.fireT <= 0 && e.y < H * .5){ aimAt(e.x, e.y, 145); e.fireT = rand(9, 14); }
   } else if (e.kind === 'heavy'){
     if (e.y < 150) e.y += e.vy * dt; else { e.x += e.dir * 60 * dt; if (e.x < 150 || e.x > W - 150) e.dir *= -1; if (e.t > 14) e.y += 80 * dt; }
-    e.fireT -= dt; if (e.fireT <= 0 && e.y > 60){ for (const s of [-.3, 0, .3]) aimAt(e.x, e.y + 50, 165, s); e.fireT = 3.2; }
+    e.fireT -= dt; if (e.fireT <= 0 && e.y > 60){ for (const s of [-.25, .25]) aimAt(e.x, e.y + 50, 140, s); e.fireT = 5; }
   } else if (e.kind === 'boss') updateBoss(e, dt);
 }
 function updateBoss(e, dt){
@@ -365,21 +380,21 @@ function updateBoss(e, dt){
   for (const t of e.turrets){ t.flash = Math.max(0, t.flash - dt); const tg = nearest(e.x + t.x, e.y + t.y); if (tg) t.a += (Math.atan2(tg.y - e.y - t.y, tg.x - e.x - t.x) - t.a) * Math.min(1, dt * 3); }
   if (e.type === 'fortress'){
     if (e.fireT > 0) return;
-    if (ph === 0){ ring(e.x, e.y + 40, 10, 150, T); e.fireT = 2.2; }
-    else if (ph === 1){ for (const s of [-.25, .25]){ aimAt(e.x - 140, e.y + 40, 185, s); aimAt(e.x + 140, e.y + 40, 185, s); } e.fireT = 2; }
-    else { for (let k = -3; k <= 3; k++) shoot(e.x, e.y + 70, Math.PI / 2 + k * .22, 170); e.fireT = 2; }
+    if (ph === 0){ ring(e.x, e.y + 40, 7, 120, T); e.fireT = 3.6; }
+    else if (ph === 1){ aimAt(e.x - 140, e.y + 40, 145); aimAt(e.x + 140, e.y + 40, 145); e.fireT = 3; }
+    else { for (let k = -2; k <= 2; k++) shoot(e.x, e.y + 70, Math.PI / 2 + k * .3, 135); e.fireT = 3.4; }
   } else if (e.type === 'heli'){
-    if (ph === 0){ e.spin += dt * 2.4; if (e.streamT <= 0){ shoot(e.x, e.y + 30, e.spin, 140); shoot(e.x, e.y + 30, e.spin + Math.PI, 140); e.streamT = .16; } }
-    else if (e.fireT <= 0 && ph === 1){ for (const s of [-.2, 0, .2]) aimAt(e.x, e.y + 100, 190, s); e.fireT = 1.7; }
-    else if (e.streamT <= 0 && ph === 2){ const a = Math.PI / 2 + Math.sin(T * 2.2) * .9; shoot(e.x - 104, e.y + 40, a, 170); shoot(e.x + 104, e.y + 40, Math.PI - a, 170); e.streamT = .28; }
+    if (ph === 0){ e.spin += dt * 2.4; if (e.streamT <= 0){ shoot(e.x, e.y + 30, e.spin, 115); e.streamT = .42; } }
+    else if (e.fireT <= 0 && ph === 1){ for (const s of [-.15, .15]) aimAt(e.x, e.y + 100, 145, s); e.fireT = 3.2; }
+    else if (e.streamT <= 0 && ph === 2){ const a = Math.PI / 2 + Math.sin(T * 2.2) * .9; shoot(Math.sin(T) > 0 ? e.x - 104 : e.x + 104, e.y + 40, a, 135); e.streamT = .7; }
   } else if (e.type === 'ship'){
-    if (ph === 0 && e.streamT <= 0){ const k = Math.floor(T * 2) % 4, t = e.turrets[k]; shoot(e.x + t.x + Math.cos(t.a) * 30, e.y + t.y + Math.sin(t.a) * 30, t.a, 185); t.flash = .15; e.streamT = .45; }
-    else if (ph === 1 && e.fireT <= 0){ const n = 16, gap = Math.random() * (n - 4) | 0; for (let k = 0; k < n; k++) if (k < gap || k > gap + 3) shoot(W * (k + .5) / n, e.y + 80, Math.PI / 2, 120); e.fireT = 2.8; }
-    else if (ph === 2 && e.fireT <= 0){ for (let k = -4; k <= 4; k++) shoot(e.x, e.y + 90, Math.PI / 2 + k * .18, 165); e.fireT = 2; }
+    if (ph === 0 && e.streamT <= 0){ const k = Math.floor(T * 2) % 4, t = e.turrets[k]; shoot(e.x + t.x + Math.cos(t.a) * 30, e.y + t.y + Math.sin(t.a) * 30, t.a, 135); t.flash = .15; e.streamT = 1.1; }
+    else if (ph === 1 && e.fireT <= 0){ const n = 12, gap = Math.random() * (n - 5) | 0; for (let k = 0; k < n; k++) if (k < gap || k > gap + 4) shoot(W * (k + .5) / n, e.y + 80, Math.PI / 2, 100); e.fireT = 4.5; }
+    else if (ph === 2 && e.fireT <= 0){ for (let k = -2; k <= 2; k++) shoot(e.x, e.y + 90, Math.PI / 2 + k * .3, 135); e.fireT = 3.4; }
   } else {
-    if (ph === 0){ e.spin += dt * 1.8; if (e.streamT <= 0){ for (let k = 0; k < 3; k++) shoot(e.x, e.y, e.spin + k * 2.094, 125); e.streamT = .2; } }
-    else if (ph === 1 && e.fireT <= 0){ ring(e.x, e.y, 14, 140, T * .7); e.fireT = 2.2; }
-    else if (ph === 2 && e.fireT <= 0){ for (const s of [-.5, 0, .5]) aimAt(e.x, e.y + 60, 120, s, {home: 2.2, r: 12}); e.fireT = 2.6; }
+    if (ph === 0){ e.spin += dt * 1.8; if (e.streamT <= 0){ for (let k = 0; k < 2; k++) shoot(e.x, e.y, e.spin + k * Math.PI, 105); e.streamT = .5; } }
+    else if (ph === 1 && e.fireT <= 0){ ring(e.x, e.y, 8, 110, T * .7); e.fireT = 3.6; }
+    else if (ph === 2 && e.fireT <= 0){ for (const s of [-.4, .4]) aimAt(e.x, e.y + 60, 100, s, {home: 1.6, r: 12}); e.fireT = 4; }
   }
 }
 const offscreen = e => e.kind !== 'boss' && (e.y > H + 120 || e.x < -280 || e.x > W + 280);
@@ -415,7 +430,12 @@ function hitPlayer(p){
   if (p.inv > 0 || p.dead > 0 || state !== 'play' || phase === 'clear') return;
   if (p.shield > 0){ p.shield = 0; p.inv = 1; sfx('shield'); return; }
   p.hearts--; p.lvl = Math.max(1, p.lvl - 1); p.inv = 2; shake = .3; sfx('hurt'); toPhone(p.i, {type: 'hit'});
-  if (p.hearts <= 0){ p.dead = 3; boom(p.x, p.y, 2); sfx('bigboom'); toPhone(p.i, {type: 'msg', text: 'Máy bay rơi! Hồi sinh sau 3 giây...'}); }
+  if (p.hearts <= 0){
+    p.dead = 3; boom(p.x, p.y, 2); sfx('bigboom');
+    if (teamLives > 0){ teamLives--; toPhone(p.i, {type: 'msg', text: 'Máy bay rơi! Hồi sinh sau 3 giây...'}); }
+    else { p.out = true; toPhone(p.i, {type: 'msg', text: 'Hết mạng chung rồi! Cổ vũ bạn kia nhé!'}); }
+    if (PL[1].out && PL[2].out) loseGame();
+  }
 }
 function useBomb(p){
   if (state !== 'play' || p.dead > 0 || p.bombs <= 0) return;
@@ -438,19 +458,26 @@ function stageClear(){
   ebul = []; boss = null;
   if (stage >= STAGES.length - 1) return winGame();
   phase = 'clear'; tState = 5;
-  for (const i of [1, 2]){ const p = PL[i]; p.hearts = Math.min(5, p.hearts + 1); p.bombs = Math.min(5, p.bombs + 1); }
+  teamLives = Math.min(9, teamLives + 1);
+  for (const i of [1, 2]){ const p = PL[i]; p.hearts = Math.min(5, p.hearts + 1); p.bombs = Math.min(5, p.bombs + 1); if (p.out){ p.out = false; p.dead = .5; } }
   showBig('HOÀN THÀNH MÀN ' + (stage + 1) + '!', '#ffd600', 3.5);
   speak('Giỏi lắm! Hoàn thành màn ' + (stage + 1) + '!'); sfx('clear');
-  for (const i of [1, 2]) toPhone(i, {type: 'msg', text: 'Hoàn thành màn ' + (stage + 1) + '! +1 ♥ +1 bom'});
+  for (const i of [1, 2]) toPhone(i, {type: 'clear', text: 'Hoàn thành màn ' + (stage + 1) + '! +1 ♥ +1 bom'});
 }
 function winGame(){
-  state = 'win'; tState = 5; ebul = [];
+  state = 'win'; tState = 5; ebul = []; result = 'win';
   showBig('CHIẾN THẮNG!', '#ffd600', 4.5);
-  const s1 = PL[1].score, s2 = PL[2].score, best = s1 === s2 ? 0 : s1 > s2 ? 1 : 2;
-  winner = best;
-  speak('Chiến thắng! Đã hạ cả bốn trùm! ' + (best ? 'Chúc mừng ' + colorLabel(best) + ' ghi nhiều điểm nhất!' : 'Hai máy bay bằng điểm nhau, giỏi quá!'));
+  speak('Chiến thắng! Cả đội đã hạ hết bốn trùm. Giỏi quá!');
   sfx('win');
-  for (const i of [1, 2]) toPhone(i, {type: 'msg', text: best === 0 ? 'Chiến thắng! Bằng điểm 🤝' : best === i ? 'Bạn nhiều điểm nhất! 🏆' : 'Chiến thắng! Giỏi lắm!'});
+  for (const i of [1, 2]) toPhone(i, {type: 'win', text: 'CHIẾN THẮNG! 🏆 Cả đội giỏi quá!'});
+}
+function loseGame(){
+  if (state !== 'play') return;
+  state = 'win'; tState = 4; result = 'lose';
+  showBig('ÔI, THUA RỒI!', '#9fd3ff', 4);
+  speak('Ôi, thua mất rồi. Cố lên, chơi lại nhé!');
+  sfx('lose');
+  for (const i of [1, 2]) toPhone(i, {type: 'lose', text: 'Thua rồi! Chơi lại nhé 💪'});
 }
 
 // ---------------- Máy lái thay ----------------
@@ -493,7 +520,7 @@ function tick(dt, now){
     const p = PL[i];
     if (p.on && now - p.last > 6000 && !conns[i]) p.on = false;
     if (p.dead > 0){
-      if (state === 'play'){ p.dead -= dt; if (p.dead <= 0){ p.dead = 0; p.hearts = 3; p.inv = 3; p.x = p.tx = W * (i === 1 ? .35 : .65); p.y = p.ty = PY(); toPhone(i, {type: 'msg', text: 'Bay tiếp nào!'}); } }
+      if (state === 'play' && !p.out){ p.dead -= dt; if (p.dead <= 0){ p.dead = 0; p.hearts = 3; p.inv = 3; p.x = p.tx = W * (i === 1 ? .35 : .65); p.y = p.ty = PY(); toPhone(i, {type: 'msg', text: 'Bay tiếp nào!'}); } }
       continue;
     }
     if (!p.on) botControl(p, dt);
@@ -516,7 +543,7 @@ function tick(dt, now){
     }
     if (state === 'play' && Math.random() < dt * 30) parts.push({x: p.x + rand(-6, 6), y: p.y + 60, vx: rand(-10, 10), vy: rand(120, 200), life: .35, max: .35, r: 5, k: 'fire', c: COL[i].laser});
     p.statT -= dt;
-    if (p.statT <= 0){ p.statT = .5; toPhone(i, {type: 'stat', hearts: p.hearts, bombs: p.bombs, score: p.score, lvl: p.lvl}); }
+    if (p.statT <= 0){ p.statT = .5; toPhone(i, {type: 'stat', hearts: p.hearts, bombs: p.bombs, score: teamScore(), team: teamLives, lvl: p.lvl}); }
   }
   if (!playing){ updateParts(dt); soundTick(); return; }
 
@@ -693,14 +720,17 @@ function hud(now){
     ctx.fillStyle = cg; rr(ctx, x, pad, 14, ph, 7); ctx.fill();
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
     ctx.font = `800 22px ${FONT}`; ctx.fillText(p.name + (p.on ? '' : ' (máy)'), x + 24, pad + 24, 150);
-    ctx.textAlign = 'right'; ctx.font = `800 30px ${FONT}`; ctx.fillStyle = '#ffd84d'; ctx.fillText(String(p.score), x + pw - 16, pad + 26);
+    if (p.out){ ctx.textAlign = 'right'; ctx.font = `800 18px ${FONT}`; ctx.fillStyle = '#ff8a80'; ctx.fillText('Đã rơi', x + pw - 16, pad + 24); }
     for (let k = 0; k < 5; k++) heart(x + 34 + k * 24, pad + 62, 18, k < p.hearts ? '#ff4d6d' : 'rgba(255,255,255,.14)');
     for (let k = 0; k < 5; k++){ ctx.fillStyle = k < p.bombs ? '#ff9800' : 'rgba(255,255,255,.14)'; rr(ctx, x + 162 + k * 17, pad + 54, 12, 17, 6); ctx.fill(); }
     for (let k = 0; k < 3; k++){ ctx.fillStyle = k < p.lvl ? COL[i].laser : 'rgba(255,255,255,.14)'; rr(ctx, x + pw - 54 + k * 13, pad + 54 + (2 - k) * 4, 9, 17 - (2 - k) * 4, 3); ctx.fill(); }
-    if (p.dead > 0){ ctx.fillStyle = '#ff8a80'; ctx.textAlign = 'center'; ctx.font = `800 18px ${FONT}`; ctx.fillText('Hồi sinh sau ' + Math.ceil(p.dead) + 's', x + pw / 2, pad + ph + 18); }
+    if (p.dead > 0 && !p.out){ ctx.fillStyle = '#ff8a80'; ctx.textAlign = 'center'; ctx.font = `800 18px ${FONT}`; ctx.fillText('Hồi sinh sau ' + Math.ceil(p.dead) + 's', x + pw / 2, pad + ph + 18); }
   }
   const bw = 380, bx = (W - bw) / 2, S = STAGES[stage];
-  glass(bx - 16, 12, bw + 32, 62, 18);
+  glass(bx - 16, 12, bw + 32, 96, 18);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = `800 17px ${FONT}`; ctx.fillStyle = '#9fe9ff'; ctx.fillText('ĐỘI', bx, 88);
+  for (let k = 0; k < Math.max(teamLives, 0) && k < 9; k++){ ctx.save(); ctx.translate(bx + 48 + k * 22, 88); ctx.rotate(0); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(8, 6); ctx.lineTo(0, 3); ctx.lineTo(-8, 6); ctx.closePath(); ctx.fill(); ctx.restore(); }
+  ctx.textAlign = 'right'; ctx.font = `800 24px ${FONT}`; ctx.fillStyle = '#ffd84d'; ctx.fillText('★ ' + teamScore(), bx + bw, 88);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (boss && !boss.dead){
     ctx.font = `800 18px ${FONT}`; ctx.fillStyle = '#ff8a80'; ctx.fillText('TRÙM ' + (stage + 1) + ' · ' + S.bossName.toUpperCase(), W / 2, 32);
@@ -769,6 +799,7 @@ function sfx(type){
     else if (type === 'go') tone('square', 1040, 0, .5, .2);
     else if (type === 'siren'){ for (let k = 0; k < 4; k++){ tone('sawtooth', 600, 900, .35, .12, k * .7); tone('sawtooth', 900, 600, .35, .12, k * .7 + .35); } }
     else if (type === 'clear'){ [523, 659, 784, 1047].forEach((f, k) => tone('square', f, 0, .2, .12, k * .12)); }
+    else if (type === 'lose'){ [523, 440, 392, 330].forEach((f, k) => tone('triangle', f, 0, .32, .22, k * .28)); }
     else if (type === 'win'){ [523, 659, 784, 1047, 784, 1047].forEach((f, k) => tone('triangle', f, 0, k === 5 ? .7 : .16, .25, k * .15)); }
   } catch (e) {}
 }
@@ -816,11 +847,21 @@ for (const ev of ['click', 'touchstart']) addEventListener(ev, () => { if (!SND.
 function renderOv(){
   ov.textContent = '';
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  ov.classList.remove('win', 'lose');
   if (state === 'done'){
-    ov.append(el('h1', null, '🏆 Chiến thắng!'));
-    const cg = el('div', 'snd', winner ? '🎉 Chúc mừng ' + colorLabel(winner) + ' ghi nhiều điểm nhất!' : '🤝 Hai máy bay bằng điểm nhau!'); cg.style.fontSize = '5vh'; ov.append(cg);
-    for (const i of (PL[1].score >= PL[2].score ? [1, 2] : [2, 1])) ov.append(el('div', 'res', (i === winner ? '🥇 ' : '✈️ ') + PL[i].name + ': ' + PL[i].score + ' điểm'));
-    ov.append(el('p', 'hint', 'Bấm "Chơi" trên điện thoại hoặc OK trên remote để chơi lại'));
+    const won = result === 'win';
+    ov.classList.add(won ? 'win' : 'lose');
+    ov.append(el('div', 'emo', won ? '🏆' : '🛩️'));
+    ov.append(el('h1', null, won ? 'CHIẾN THẮNG!' : 'Ôi, thua rồi!'));
+    ov.append(el('div', 'res', won ? 'Cả đội đã hạ hết ' + STAGES.length + ' trùm. Giỏi quá!' : 'Cả đội đã đến được màn ' + (stage + 1) + ': ' + STAGES[stage].name + '. Cố lên nhé!'));
+    const chips = el('div', 'team');
+    chips.append(el('span', 'tchip t1', '✈️ ' + PL[1].name));
+    chips.append(el('span', 'tplus', '+'));
+    chips.append(el('span', 'tchip t2', '✈️ ' + PL[2].name));
+    ov.append(chips);
+    ov.append(el('div', 'tscore', '★ Điểm cả đội: ' + teamScore()));
+    if (won){ const c = el('div', 'confetti'); for (let k = 0; k < 40; k++){ const s2 = el('i'); s2.style.left = (Math.random() * 100) + '%'; s2.style.animationDelay = (Math.random() * 3) + 's'; s2.style.background = ['#ffd600', '#ff4d6d', '#46e0ff', '#7dff6b', '#ff9800'][k % 5]; c.append(s2); } ov.append(c); }
+    ov.append(el('p', 'hint', won ? 'Bấm "Chơi" trên điện thoại hoặc OK trên remote để chơi lại' : 'Bấm "Chơi" trên điện thoại hoặc OK trên remote để thử lại'));
   } else {
     ov.append(el('h1', null, '✈️ Bắn Máy Bay'));
     const st = el('div', 'stages'); STAGES.forEach((s, k) => st.append(el('span', null, (k + 1) + '. ' + s.name))); ov.append(st);
@@ -849,7 +890,7 @@ function renderOv(){
     }
     ov.append(slots);
     if (!SND.on) ov.append(el('div', 'snd', '🔊 Bấm OK trên remote (hoặc chạm/click màn hình) để bật âm thanh'));
-    ov.append(el('p', 'hint', 'Nghiêng điện thoại trái/phải để bay · Máy bay tự bắn · Bấm BOM khi nguy hiểm · Bấm "Chơi" để bắt đầu'));
+    ov.append(el('p', 'hint', 'Hai máy bay cùng một đội · Nghiêng điện thoại trái/phải để bay · Máy bay tự bắn · Bấm BOM khi nguy hiểm · Bấm "Chơi" để bắt đầu'));
   }
   ov.classList.remove('hide');
 }
@@ -922,7 +963,7 @@ function frameLoop(now){
   requestAnimationFrame(frameLoop);
 }
 requestAnimationFrame(frameLoop);
-if (location.hash === '#debug') window.__dbg = {startGame, PL, state: () => state, stage: () => stage, phase: () => phase, setGt: v => { gt = v; }, goStage: s => { startStage(s); }, enemies: () => enemies, bossObj: () => boss, bomb: i => useBomb(PL[i]),
+if (location.hash === '#debug') window.__dbg = {startGame, PL, state: () => state, stage: () => stage, phase: () => phase, setGt: v => { gt = v; }, goStage: s => { startStage(s); }, enemies: () => enemies, bossObj: () => boss, bomb: i => useBomb(PL[i]), lose: () => { PL[1].out = PL[2].out = true; loseGame(); }, ebul: () => ebul,
   run(sec){ const t0 = performance.now(); for (let t = 0; t < sec; t += 1 / 60) tick(1 / 60, t0 + t * 1000); render(t0 + sec * 1000); }};
 __ok = true;
 }
